@@ -964,7 +964,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
 
         await self.evt_azMotion.set_write(state=motion_state, inPosition=in_position)
         await self.set_brakes_engaged_bit(motion_state, Brake.AMCS.value)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_el(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the light/windscreen (elevation
@@ -993,7 +992,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             in_position = True
         await self.evt_elMotion.set_write(state=motion_state, inPosition=in_position)
         await self.set_brakes_engaged_bit(motion_state, Brake.LWSCS.value)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_louvers(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the louvers.
@@ -1041,7 +1039,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             brake_index = Brake[f"LOUVER_{louver.name}"]
             await self.set_brakes_engaged_bit(translated_status, brake_index)
         await self.evt_louversMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_shutter(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the aperture shutter.
@@ -1089,7 +1086,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
                 brake_index = Brake.APSCS_RIGHT_DOOR
             await self.set_brakes_engaged_bit(translated_status, brake_index)
         await self.evt_shutterMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_rad(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the rear access door.
@@ -1136,7 +1132,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             await self.set_brakes_engaged_bit(translated_status, brake_index)
 
         await self.evt_radMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_calibration_screen(
         self, llc_status: dict[str, typing.Any]
@@ -1170,7 +1165,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
 
         await self.evt_calibrationScreenMotion.set_write(state=motion_state, inPosition=in_position)
         await self.set_brakes_engaged_bit(motion_state, Brake.CSCS.value)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     def _translate_motion_state_if_necessary(self, state: str) -> MotionState:
         try:
@@ -1277,6 +1271,7 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             self.brakes_engaged_bitmask = self.brakes_engaged_bitmask | (1 << index)
         else:
             self.brakes_engaged_bitmask = self.brakes_engaged_bitmask & ~(1 << index)
+        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     @property
     def connected(self) -> bool:
