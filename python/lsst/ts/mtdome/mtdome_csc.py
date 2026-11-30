@@ -36,7 +36,6 @@ from lsst.ts.mtdomecom.enums import (
     ValidSimulationMode,
     motion_state_translations,
 )
-from lsst.ts.xml.component_info import ComponentInfo
 from lsst.ts.xml.enums.MTDome import (
     Brake,
     ControlMode,
@@ -113,11 +112,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
     ) -> None:
         self.config: SimpleNamespace | None = None
         self.start_periodic_tasks = start_periodic_tasks
-
-        # TODO OSW-2451 Remove backward compatibility.
-        ci = ComponentInfo("MTDome", "")
-        if "cmd_setPhotocellShutter" in ci.topics:
-            self.do_setPhotocellShutter = self._do_setPhotocellShutter
 
         super().__init__(
             name="MTDome",
@@ -226,14 +220,9 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         )
 
         await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
-        # TODO OSW-2451 Remove backward compatibility.
-        if hasattr(self, "evt_interlocks"):
-            await self.evt_interlocks.set_write(interlocks=0)
-            await self.evt_lockingPinsEngaged.set_write(engaged=0)
-        else:
-            for evt_name in MONCS_EVENT_NAMES.keys():
-                evt = getattr(self, f"evt_{evt_name}")
-                await evt.set_write()
+        for evt_name in MONCS_EVENT_NAMES.keys():
+            evt = getattr(self, f"evt_{evt_name}")
+            await evt.set_write()
 
         await self.evt_powerManagementMode.set_write(mode=self.mtdome_com.power_management_mode)
 
@@ -647,7 +636,7 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         assert self.mtdome_com is not None
         await self.call_method(method=self.mtdome_com.inflate, action=data.action)
 
-    async def _do_setPhotocellShutter(self, data: salobj.BaseMsgType) -> None:
+    async def do_setPhotocellShutter(self, data: salobj.BaseMsgType) -> None:
         """Switch on or off the shutter photocell.
 
         Parameters
@@ -801,8 +790,7 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         if "exception" in status:
             await self.log_status_exception(status)
 
-        # TODO OSW-2451 Remove backward compatibility.
-        elif hasattr(self, "evt_interlocksAMCS") and "interlocks" in status:
+        else:
             await self.evt_interlocksAMCS.set_write(**status["interlocksAMCS"])
             await self.evt_interlocksLWSCS.set_write(**status["interlocksLWSCS"])
             await self.evt_interlocksApSCS.set_write(**status["interlocksApSCS"])

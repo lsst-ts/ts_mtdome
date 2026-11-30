@@ -155,14 +155,9 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
         await self.assert_next_sample(topic=self.remote.evt_louversEnabled, state=EnabledState.ENABLED)
         await self.assert_next_sample(topic=self.remote.evt_brakesEngaged, brakes="0")
 
-        # TODO OSW-2451 Remove backward compatibility.
-        if hasattr(self.remote, "evt_interlocks"):
-            await self.assert_next_sample(topic=self.remote.evt_interlocks, interlocks=0)
-            await self.assert_next_sample(topic=self.remote.evt_lockingPinsEngaged, engaged=0)
-        else:
-            for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
-                evt = getattr(self.remote, f"evt_{evt_name}")
-                await self.assert_next_sample(topic=evt)
+        for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
+            evt = getattr(self.remote, f"evt_{evt_name}")
+            await self.assert_next_sample(topic=evt)
 
         self.csc.mtdome_com.mock_ctrl.determine_current_tai = self.determine_current_tai
         sub_system_ids = (
@@ -1079,22 +1074,19 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             )
             await self.check_brakes_event()
 
-            # TODO OSW-2451 Remove backward compatibility.
-            if hasattr(self.csc, "evt_interlocksAMCS"):
-                # Reset the MonCS events so they get emitted when requesting
-                # the MonCS status.
-                for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
-                    evt = getattr(self.csc, f"evt_{evt_name}")
-                    evt._has_data = False
+            # Reset the MonCS events so they get emitted when requesting
+            # the MonCS status.
+            for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
+                evt = getattr(self.csc, f"evt_{evt_name}")
+                evt._has_data = False
             await self.csc.mtdome_com.status_moncs()
             moncs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.MONCS.value]
-            # TODO OSW-2451 Remove backward compatibility.
-            if hasattr(self.remote, "evt_interlocksAMCS"):
-                assert moncs_status[f"interlocks{mtdomecom.LlcName.AMCS.value}"]["gisA3Active"] is False
-                for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
-                    evt = getattr(self.remote, f"evt_{evt_name}")
-                    self.csc.log.debug(f"Waiting for {evt_name=}.")
-                    await evt.aget()
+
+            assert moncs_status[f"interlocks{mtdomecom.LlcName.AMCS.value}"]["gisA3Active"] is False
+            for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
+                evt = getattr(self.remote, f"evt_{evt_name}")
+                self.csc.log.debug(f"Waiting for {evt_name=}.")
+                await evt.aget()
 
             await self.csc.mtdome_com.status_thcs()
             thcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.THCS.value]
