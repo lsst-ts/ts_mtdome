@@ -36,7 +36,6 @@ from lsst.ts.mtdomecom.enums import (
     ValidSimulationMode,
     motion_state_translations,
 )
-from lsst.ts.xml.component_info import ComponentInfo
 from lsst.ts.xml.enums.MTDome import (
     Brake,
     ControlMode,
@@ -113,11 +112,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
     ) -> None:
         self.config: SimpleNamespace | None = None
         self.start_periodic_tasks = start_periodic_tasks
-
-        # TODO OSW-2451 Remove backward compatibility.
-        ci = ComponentInfo("MTDome", "")
-        if "cmd_setPhotocellShutter" in ci.topics:
-            self.do_setPhotocellShutter = self._do_setPhotocellShutter
 
         super().__init__(
             name="MTDome",
@@ -226,14 +220,9 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         )
 
         await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
-        # TODO OSW-2451 Remove backward compatibility.
-        if hasattr(self, "evt_interlocks"):
-            await self.evt_interlocks.set_write(interlocks=0)
-            await self.evt_lockingPinsEngaged.set_write(engaged=0)
-        else:
-            for evt_name in MONCS_EVENT_NAMES.keys():
-                evt = getattr(self, f"evt_{evt_name}")
-                await evt.set_write()
+        for evt_name in MONCS_EVENT_NAMES.keys():
+            evt = getattr(self, f"evt_{evt_name}")
+            await evt.set_write()
 
         await self.evt_powerManagementMode.set_write(mode=self.mtdome_com.power_management_mode)
 
@@ -647,7 +636,7 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         assert self.mtdome_com is not None
         await self.call_method(method=self.mtdome_com.inflate, action=data.action)
 
-    async def _do_setPhotocellShutter(self, data: salobj.BaseMsgType) -> None:
+    async def do_setPhotocellShutter(self, data: salobj.BaseMsgType) -> None:
         """Switch on or off the shutter photocell.
 
         Parameters
@@ -801,8 +790,7 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         if "exception" in status:
             await self.log_status_exception(status)
 
-        # TODO OSW-2451 Remove backward compatibility.
-        elif hasattr(self, "evt_interlocksAMCS") and "interlocks" in status:
+        else:
             await self.evt_interlocksAMCS.set_write(**status["interlocksAMCS"])
             await self.evt_interlocksLWSCS.set_write(**status["interlocksLWSCS"])
             await self.evt_interlocksApSCS.set_write(**status["interlocksApSCS"])
@@ -976,7 +964,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
 
         await self.evt_azMotion.set_write(state=motion_state, inPosition=in_position)
         await self.set_brakes_engaged_bit(motion_state, Brake.AMCS.value)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_el(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the light/windscreen (elevation
@@ -1005,7 +992,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             in_position = True
         await self.evt_elMotion.set_write(state=motion_state, inPosition=in_position)
         await self.set_brakes_engaged_bit(motion_state, Brake.LWSCS.value)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_louvers(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the louvers.
@@ -1053,7 +1039,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             brake_index = Brake[f"LOUVER_{louver.name}"]
             await self.set_brakes_engaged_bit(translated_status, brake_index)
         await self.evt_louversMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_shutter(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the aperture shutter.
@@ -1101,7 +1086,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
                 brake_index = Brake.APSCS_RIGHT_DOOR
             await self.set_brakes_engaged_bit(translated_status, brake_index)
         await self.evt_shutterMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_rad(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the rear access door.
@@ -1148,7 +1132,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             await self.set_brakes_engaged_bit(translated_status, brake_index)
 
         await self.evt_radMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     async def _check_errors_and_send_events_calibration_screen(
         self, llc_status: dict[str, typing.Any]
@@ -1182,7 +1165,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
 
         await self.evt_calibrationScreenMotion.set_write(state=motion_state, inPosition=in_position)
         await self.set_brakes_engaged_bit(motion_state, Brake.CSCS.value)
-        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     def _translate_motion_state_if_necessary(self, state: str) -> MotionState:
         try:
@@ -1289,6 +1271,7 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             self.brakes_engaged_bitmask = self.brakes_engaged_bitmask | (1 << index)
         else:
             self.brakes_engaged_bitmask = self.brakes_engaged_bitmask & ~(1 << index)
+        await self.evt_brakesEngaged.set_write(brakes=str(self.brakes_engaged_bitmask))
 
     @property
     def connected(self) -> bool:
