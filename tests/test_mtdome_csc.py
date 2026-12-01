@@ -1135,7 +1135,6 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             assert amcs_status["status"]["status"] == MotionState.PARKED.name
             assert amcs_status["status"]["messages"] == expected_messages
             assert math.isclose(amcs_status["positionActual"], 328.0)
-            await self.remote.evt_azEnabled.next(flush=False, timeout=STD_TIMEOUT)
             await self.assert_next_sample(
                 topic=self.remote.evt_azEnabled,
                 state=EnabledState.FAULT,

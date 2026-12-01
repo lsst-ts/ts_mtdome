@@ -136,8 +136,6 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         self.rad_state: MotionState | None = None
         # Keep track of the CSCS state for logging on the console.
         self.cscs_state: MotionState | None = None
-        # Keep track of the AMCS status message for logging on the console.
-        self.amcs_message: str = ""
         # Keep track of the operational modes of the LLCs to avoid emitting
         # redundant events.
         self.llc_operational_modes: dict[LlcName, OperationalMode | None] = {}
@@ -940,15 +938,15 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         llc_status : `dict` [`str`, `typing.Any`]
             The status containing errors and event information.
         """
-        messages = llc_status["messages"]
-        status_message = ", ".join([f"{message['code']}={message['description']}" for message in messages])
         if self.amcs_state != llc_status["status"]:
             self.amcs_state = llc_status["status"]
             self.log.debug(f"AMCS state now is {self.amcs_state}")
-        if self.amcs_message != status_message:
-            self.amcs_message = status_message
-            self.log.info(f"AMCS status message now is {self.amcs_message}")
-            await self.evt_azEnabled.set_write(state=EnabledState.FAULT, faultCode=status_message)
+
+        messages = llc_status["messages"]
+        codes = [message["code"] for message in messages]
+        if len(messages) != 1 or codes[0] != 0:
+            fault_code = ", ".join([f"{message['code']}={message['description']}" for message in messages])
+            await self.evt_azEnabled.set_write(state=EnabledState.FAULT, faultCode=fault_code)
         else:
             await self.evt_azEnabled.set_write(state=EnabledState.ENABLED, faultCode="")
 
