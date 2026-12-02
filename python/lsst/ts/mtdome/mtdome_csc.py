@@ -34,7 +34,6 @@ from lsst.ts.mtdomecom.enums import (
     LlcName,
     LlcNameDict,
     ValidSimulationMode,
-    motion_state_translations,
 )
 from lsst.ts.xml.enums.MTDome import (
     Brake,
@@ -950,18 +949,12 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         else:
             await self.evt_azEnabled.set_write(state=EnabledState.ENABLED, faultCode="")
 
-        motion_state = self._translate_motion_state_if_necessary(llc_status["status"])
-        in_position = False
-        if motion_state in [
-            MotionState.STOPPED,
-            MotionState.STOPPED_BRAKED,
-            MotionState.CRAWLING,
-            MotionState.PARKED,
-        ]:
-            in_position = True
-
-        await self.evt_azMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.set_brakes_engaged_bit(motion_state, Brake.AMCS.value)
+        assert self.mtdome_com is not None
+        subsystem_state = self.mtdome_com.subsystem_states[LlcName.AMCS]
+        await self.evt_azMotion.set_write(
+            state=subsystem_state.motion_state, inPosition=subsystem_state.in_position
+        )
+        await self.set_brakes_engaged_bit(subsystem_state.motion_state, Brake.AMCS.value)
 
     async def _check_errors_and_send_events_el(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the light/windscreen (elevation
@@ -980,16 +973,12 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         else:
             await self.evt_elEnabled.set_write(state=EnabledState.ENABLED, faultCode="")
 
-        motion_state = self._translate_motion_state_if_necessary(llc_status["status"])
-        in_position = False
-        if motion_state in [
-            MotionState.STOPPED,
-            MotionState.STOPPED_BRAKED,
-            MotionState.CRAWLING,
-        ]:
-            in_position = True
-        await self.evt_elMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.set_brakes_engaged_bit(motion_state, Brake.LWSCS.value)
+        assert self.mtdome_com is not None
+        subsystem_state = self.mtdome_com.subsystem_states[LlcName.LWSCS]
+        await self.evt_elMotion.set_write(
+            state=subsystem_state.motion_state, inPosition=subsystem_state.in_position
+        )
+        await self.set_brakes_engaged_bit(subsystem_state.motion_state, Brake.LWSCS.value)
 
     async def _check_errors_and_send_events_louvers(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the louvers.
@@ -1010,33 +999,17 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         else:
             await self.evt_louversEnabled.set_write(state=EnabledState.ENABLED, faultCode="")
 
-        statuses = llc_status["status"]
-        motion_state: list[str] = []
-        in_position: list[bool] = []
-
-        # The number of statuses has been validated by the JSON schema. So
-        # here it is safe to loop over all statuses.
-        for i, status in enumerate(statuses):
-            louver = Louver(i + 1)
-            assert self.mtdome_com is not None
-            if louver in self.mtdome_com.louvers_enabled:
-                translated_status = self._translate_motion_state_if_necessary(status)
-            else:
-                translated_status = MotionState.DISABLED
-            motion_state.append(translated_status)
-            in_position.append(
-                translated_status
-                in [
-                    MotionState.STOPPED,
-                    MotionState.STOPPED_BRAKED,
-                    MotionState.CLOSED,
-                    MotionState.OPEN,
-                    MotionState.DISABLED,
-                ]
-            )
+        assert self.mtdome_com is not None
+        subsystem_state = self.mtdome_com.subsystem_states[LlcName.LCS]
+        for index in range(mtdomecom.LCS_NUM_LOUVERS):
+            louver = Louver(index + 1)
+            if louver not in self.mtdome_com.louvers_enabled:
+                subsystem_state.motion_state[index] = MotionState.DISABLED
             brake_index = Brake[f"LOUVER_{louver.name}"]
-            await self.set_brakes_engaged_bit(translated_status, brake_index)
-        await self.evt_louversMotion.set_write(state=motion_state, inPosition=in_position)
+            await self.set_brakes_engaged_bit(subsystem_state.motion_state[index], brake_index)
+        await self.evt_louversMotion.set_write(
+            state=subsystem_state.motion_state, inPosition=subsystem_state.in_position
+        )
 
     async def _check_errors_and_send_events_shutter(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the aperture shutter.
@@ -1060,30 +1033,17 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         else:
             await self.evt_shutterEnabled.set_write(state=EnabledState.ENABLED, faultCode="")
 
-        statuses = llc_status["status"]
-        motion_state: list[str] = []
-        in_position: list[bool] = []
-
-        # The number of statuses has been validated by the JSON schema. So
-        # here it is safe to loop over all statuses.
-        for index, status in enumerate(statuses):
-            translated_status = self._translate_motion_state_if_necessary(status)
-            motion_state.append(translated_status)
-            in_position.append(
-                translated_status
-                in [
-                    MotionState.STOPPED,
-                    MotionState.STOPPED_BRAKED,
-                    MotionState.CLOSED,
-                    MotionState.OPEN,
-                ]
-            )
+        assert self.mtdome_com is not None
+        subsystem_state = self.mtdome_com.subsystem_states[LlcName.APSCS]
+        await self.evt_shutterMotion.set_write(
+            state=subsystem_state.motion_state, inPosition=subsystem_state.in_position
+        )
+        for index in range(mtdomecom.APSCS_NUM_SHUTTERS):
             if index == 0:
                 brake_index = Brake.APSCS_LEFT_DOOR
             else:
                 brake_index = Brake.APSCS_RIGHT_DOOR
-            await self.set_brakes_engaged_bit(translated_status, brake_index)
-        await self.evt_shutterMotion.set_write(state=motion_state, inPosition=in_position)
+            await self.set_brakes_engaged_bit(subsystem_state.motion_state[index], brake_index)
 
     async def _check_errors_and_send_events_rad(self, llc_status: dict[str, typing.Any]) -> None:
         """Check errors and send events for the rear access door.
@@ -1105,31 +1065,17 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         else:
             await self.evt_radEnabled.set_write(state=EnabledState.ENABLED, faultCode="")
 
-        statuses = llc_status["status"]
-        motion_state: list[str] = []
-        in_position: list[bool] = []
-
-        # The number of statuses has been validated by the JSON schema. So
-        # here it is safe to loop over all statuses.
-        for index, status in enumerate(statuses):
-            translated_status = self._translate_motion_state_if_necessary(status)
-            motion_state.append(translated_status)
-            in_position.append(
-                translated_status
-                in [
-                    MotionState.STOPPED,
-                    MotionState.STOPPED_BRAKED,
-                    MotionState.CLOSED,
-                    MotionState.OPEN,
-                ]
-            )
+        assert self.mtdome_com is not None
+        subsystem_state = self.mtdome_com.subsystem_states[LlcName.RAD]
+        await self.evt_radMotion.set_write(
+            state=subsystem_state.motion_state, inPosition=subsystem_state.in_position
+        )
+        for index in range(mtdomecom.RAD_NUM_DOORS):
             if index == 0:
                 brake_index = Brake.RAD_LEFT_DOOR
             else:
                 brake_index = Brake.RAD_RIGHT_DOOR
-            await self.set_brakes_engaged_bit(translated_status, brake_index)
-
-        await self.evt_radMotion.set_write(state=motion_state, inPosition=in_position)
+            await self.set_brakes_engaged_bit(subsystem_state.motion_state[index], brake_index)
 
     async def _check_errors_and_send_events_calibration_screen(
         self, llc_status: dict[str, typing.Any]
@@ -1153,23 +1099,12 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         else:
             await self.evt_calibrationScreenEnabled.set_write(state=EnabledState.ENABLED, faultCode="")
 
-        motion_state = self._translate_motion_state_if_necessary(llc_status["status"])
-        in_position = False
-        if motion_state in [
-            MotionState.STOPPED,
-            MotionState.STOPPED_BRAKED,
-        ]:
-            in_position = True
-
-        await self.evt_calibrationScreenMotion.set_write(state=motion_state, inPosition=in_position)
-        await self.set_brakes_engaged_bit(motion_state, Brake.CSCS.value)
-
-    def _translate_motion_state_if_necessary(self, state: str) -> MotionState:
-        try:
-            motion_state = MotionState[state]
-        except KeyError:
-            motion_state = motion_state_translations[state]
-        return motion_state
+        assert self.mtdome_com is not None
+        subsystem_state = self.mtdome_com.subsystem_states[LlcName.CSCS]
+        await self.evt_calibrationScreenMotion.set_write(
+            state=subsystem_state.motion_state, inPosition=subsystem_state.in_position
+        )
+        await self.set_brakes_engaged_bit(subsystem_state.motion_state, Brake.CSCS.value)
 
     async def close_tasks(self) -> None:
         """Disconnect from the TCP/IP controller, if connected, and stop
