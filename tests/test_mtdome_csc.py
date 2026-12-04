@@ -668,6 +668,17 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
                             == [mtdomecom.APSCS_OPEN_POSITION] * mtdomecom.APSCS_NUM_SHUTTERS
                         )
 
+                        data = await self.assert_next_sample(topic=self.remote.evt_shutterMotion)
+                        for i in range(len(data.state)):
+                            in_position = data.inPosition[i]
+                            in_position_state = (
+                                MotionState(data.state[i])
+                                in mtdomecom.IN_POSITION_STATES_DICT[mtdomecom.LlcName.APSCS]
+                            )
+                            assert (in_position and in_position_state) or (
+                                not in_position and not in_position_state
+                            )
+
                     assert self.csc.mtdome_com is not None
                     self.csc.mtdome_com.mock_ctrl.apscs.motors_powered_off = [
                         switch_motors_off,
@@ -833,6 +844,11 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             await self.csc.mtdome_com.status_amcs()
             amcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.AMCS.value]
             assert amcs_status["status"]["status"] == MotionState.STOPPED.name
+
+            data = await self.assert_next_sample(topic=self.remote.evt_azMotion)
+            in_position = data.inPosition
+            in_position = MotionState(data.state) in mtdomecom.IN_POSITION_STATES_DICT[mtdomecom.LlcName.AMCS]
+            assert (in_position and in_position) or (not in_position and not in_position)
 
     async def test_do_setTemperature(self) -> None:
         async with self.make_csc(
@@ -1010,7 +1026,7 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
 
             await self.csc.mtdome_com.status_amcs()
             amcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.AMCS.value]
-            assert amcs_status["status"]["status"] == MotionState.PARKED.name
+            assert amcs_status["status"]["status"] == MotionState.INFLATING.name
             assert amcs_status["status"]["inflate"] == OnOff.ON.value
 
     async def check_brakes_event(self) -> None:
@@ -1135,7 +1151,6 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             assert amcs_status["status"]["status"] == MotionState.PARKED.name
             assert amcs_status["status"]["messages"] == expected_messages
             assert math.isclose(amcs_status["positionActual"], 328.0)
-            await self.remote.evt_azEnabled.next(flush=False, timeout=STD_TIMEOUT)
             await self.assert_next_sample(
                 topic=self.remote.evt_azEnabled,
                 state=EnabledState.FAULT,
@@ -1354,7 +1369,7 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             await self.csc.mtdome_com.status_lwscs()
             lwscs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.LWSCS.value]
             assert lwscs_status["positionActual"] == pytest.approx(20.0)
-            assert lwscs_status["status"]["status"] == MotionState.STOPPED.name
+            assert lwscs_status["status"]["status"] == MotionState.STOPPING.name
 
             await self.remote.cmd_calibrateEl.set_start()
             await self.assert_command_replied(cmd="calibrateEl")
