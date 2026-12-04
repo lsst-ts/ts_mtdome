@@ -1188,7 +1188,7 @@ class MTDomeCsc(salobj.ConfigurableCsc):
             await self.mtdome_com.disconnect()
         else:
             self.log.exception(f"{self.mtdome_com=}: Cannot stop periodic tasks.")
-        await self.fault(code=None, report=f"Error calling {method=}.")
+        await self.fault(code=1, report=f"Error calling {method=}.")
 
     async def set_brakes_engaged_bit(self, motion_state: MotionState, index: int) -> None:
         """Set a bit on the brakes engaged bitmask.
