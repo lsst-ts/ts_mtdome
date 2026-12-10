@@ -1,0 +1,1 @@
+Improved log handling of the run_mtdome script.

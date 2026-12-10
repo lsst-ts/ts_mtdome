@@ -155,14 +155,9 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
         await self.assert_next_sample(topic=self.remote.evt_louversEnabled, state=EnabledState.ENABLED)
         await self.assert_next_sample(topic=self.remote.evt_brakesEngaged, brakes="0")
 
-        # TODO OSW-2451 Remove backward compatibility.
-        if hasattr(self.remote, "evt_interlocks"):
-            await self.assert_next_sample(topic=self.remote.evt_interlocks, interlocks=0)
-            await self.assert_next_sample(topic=self.remote.evt_lockingPinsEngaged, engaged=0)
-        else:
-            for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
-                evt = getattr(self.remote, f"evt_{evt_name}")
-                await self.assert_next_sample(topic=evt)
+        for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
+            evt = getattr(self.remote, f"evt_{evt_name}")
+            await self.assert_next_sample(topic=evt)
 
         self.csc.mtdome_com.mock_ctrl.determine_current_tai = self.determine_current_tai
         sub_system_ids = (
@@ -673,6 +668,17 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
                             == [mtdomecom.APSCS_OPEN_POSITION] * mtdomecom.APSCS_NUM_SHUTTERS
                         )
 
+                        data = await self.assert_next_sample(topic=self.remote.evt_shutterMotion)
+                        for i in range(len(data.state)):
+                            in_position = data.inPosition[i]
+                            in_position_state = (
+                                MotionState(data.state[i])
+                                in mtdomecom.IN_POSITION_STATES_DICT[mtdomecom.LlcName.APSCS]
+                            )
+                            assert (in_position and in_position_state) or (
+                                not in_position and not in_position_state
+                            )
+
                     assert self.csc.mtdome_com is not None
                     self.csc.mtdome_com.mock_ctrl.apscs.motors_powered_off = [
                         switch_motors_off,
@@ -838,6 +844,11 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             await self.csc.mtdome_com.status_amcs()
             amcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.AMCS.value]
             assert amcs_status["status"]["status"] == MotionState.STOPPED.name
+
+            data = await self.assert_next_sample(topic=self.remote.evt_azMotion)
+            in_position = data.inPosition
+            in_position = MotionState(data.state) in mtdomecom.IN_POSITION_STATES_DICT[mtdomecom.LlcName.AMCS]
+            assert (in_position and in_position) or (not in_position and not in_position)
 
     async def test_do_setTemperature(self) -> None:
         async with self.make_csc(
@@ -1015,8 +1026,19 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
 
             await self.csc.mtdome_com.status_amcs()
             amcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.AMCS.value]
-            assert amcs_status["status"]["status"] == MotionState.PARKED.name
+            assert amcs_status["status"]["status"] == MotionState.INFLATING.name
             assert amcs_status["status"]["inflate"] == OnOff.ON.value
+
+            await self.csc.mtdome_com.status_amcs()
+            amcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.AMCS.value]
+            assert amcs_status["status"]["status"] == MotionState.INFLATED.name
+            assert amcs_status["status"]["inflate"] == OnOff.ON.value
+
+            for _ in range(2):
+                await self.csc.mtdome_com.status_amcs()
+                amcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.AMCS.value]
+                assert amcs_status["status"]["status"] == MotionState.PARKED.name
+                assert amcs_status["status"]["inflate"] == OnOff.ON.value
 
     async def check_brakes_event(self) -> None:
         # The fact that the event is sent means that the values of
@@ -1079,22 +1101,19 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             )
             await self.check_brakes_event()
 
-            # TODO OSW-2451 Remove backward compatibility.
-            if hasattr(self.csc, "evt_interlocksAMCS"):
-                # Reset the MonCS events so they get emitted when requesting
-                # the MonCS status.
-                for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
-                    evt = getattr(self.csc, f"evt_{evt_name}")
-                    evt._has_data = False
+            # Reset the MonCS events so they get emitted when requesting
+            # the MonCS status.
+            for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
+                evt = getattr(self.csc, f"evt_{evt_name}")
+                evt._has_data = False
             await self.csc.mtdome_com.status_moncs()
             moncs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.MONCS.value]
-            # TODO OSW-2451 Remove backward compatibility.
-            if hasattr(self.remote, "evt_interlocksAMCS"):
-                assert moncs_status[f"interlocks{mtdomecom.LlcName.AMCS.value}"]["gisA3Active"] is False
-                for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
-                    evt = getattr(self.remote, f"evt_{evt_name}")
-                    self.csc.log.debug(f"Waiting for {evt_name=}.")
-                    await evt.aget()
+
+            assert moncs_status[f"interlocks{mtdomecom.LlcName.AMCS.value}"]["gisA3Active"] is False
+            for evt_name in mtdomecom.MONCS_EVENT_NAMES.keys():
+                evt = getattr(self.remote, f"evt_{evt_name}")
+                self.csc.log.debug(f"Waiting for {evt_name=}.")
+                await evt.aget()
 
             await self.csc.mtdome_com.status_thcs()
             thcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.THCS.value]
@@ -1143,7 +1162,6 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             assert amcs_status["status"]["status"] == MotionState.PARKED.name
             assert amcs_status["status"]["messages"] == expected_messages
             assert math.isclose(amcs_status["positionActual"], 328.0)
-            await self.remote.evt_azEnabled.next(flush=False, timeout=STD_TIMEOUT)
             await self.assert_next_sample(
                 topic=self.remote.evt_azEnabled,
                 state=EnabledState.FAULT,
@@ -1362,7 +1380,13 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             await self.csc.mtdome_com.status_lwscs()
             lwscs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.LWSCS.value]
             assert lwscs_status["positionActual"] == pytest.approx(20.0)
-            assert lwscs_status["status"]["status"] == MotionState.STOPPED.name
+            assert lwscs_status["status"]["status"] == MotionState.STOPPING.name
+
+            for _ in range(2):
+                await self.csc.mtdome_com.status_lwscs()
+                lwscs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.LWSCS.value]
+                assert lwscs_status["positionActual"] == pytest.approx(20.0)
+                assert lwscs_status["status"]["status"] == MotionState.STOPPED.name
 
             await self.remote.cmd_calibrateEl.set_start()
             await self.assert_command_replied(cmd="calibrateEl")

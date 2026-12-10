@@ -1,0 +1,1 @@
+Made sure the evt_errorCode event is sent when going to FAULT state.
