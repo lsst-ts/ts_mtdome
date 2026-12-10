@@ -1,1 +1,0 @@
-Removed backward compatibility with XML 28.0.1.
