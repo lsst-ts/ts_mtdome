@@ -8,6 +8,36 @@ Version History
 
 .. towncrier release notes start
 
+v2.7.0 (2026-12-10)
+===================
+
+New Features
+------------
+
+- Started using the MotionState and InPosition of subsystems from MTDomeCom. (`SSW-3261 <https://rubinobs.atlassian.net//browse/SSW-3261>`_)
+
+
+Bug Fixes
+---------
+
+- Fixed writing of the evt_azEnabled event in the MTDome CSC. (`SSW-3261 <https://rubinobs.atlassian.net//browse/SSW-3261>`_)
+- Made sure the evt_errorCode event is sent when going to FAULT state. (`SSW-3261 <https://rubinobs.atlassian.net//browse/SSW-3261>`_)
+
+
+Performance Enhancement
+-----------------------
+
+- Improved handling of the brakesEngaged event. (`SSW-2451 <https://rubinobs.atlassian.net//browse/SSW-2451>`_)
+- Improved log handling of the run_mtdome script. (`SSW-3261 <https://rubinobs.atlassian.net//browse/SSW-3261>`_)
+
+
+Other Changes and Additions
+---------------------------
+
+- Removed backward compatibility with XML 28.0.1. (`SSW-2451 <https://rubinobs.atlassian.net//browse/SSW-2451>`_)
+- Added pytest asyncio_default_fixture_loop_scope to pyproject.toml. (`SSW-3261 <https://rubinobs.atlassian.net//browse/SSW-3261>`_)
+
+
 v2.6.0 (2026-10-20)
 ===================
 

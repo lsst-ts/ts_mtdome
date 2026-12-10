@@ -1,1 +1,0 @@
-Started using the MotionState and InPosition of subsystems from MTDomeCom.
