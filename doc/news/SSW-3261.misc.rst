@@ -1,0 +1,1 @@
+Added pytest asyncio_default_fixture_loop_scope to pyproject.toml.

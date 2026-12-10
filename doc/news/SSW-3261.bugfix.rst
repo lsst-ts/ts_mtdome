@@ -1,0 +1,1 @@
+Fixed writing of the evt_azEnabled event in the MTDome CSC.
