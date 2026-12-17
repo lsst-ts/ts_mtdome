@@ -2042,8 +2042,24 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             lcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.LCS.value]
             assert lcs_status["status"]["status"][louver_id] == MotionState.PARKED.name
 
+            # Make sure that EAS cannot park louvers.
+            with pytest.raises(salobj.AckError):
+                self.remote.cmd_parkLouvers.salinfo.identity = "EAS"
+                await self.remote.cmd_parkLouvers.set_start(position=desired_position, timeout=STD_TIMEOUT)
+
+            # Make sure that EAS cannot command parked louvers.
+            with pytest.raises(salobj.AckError):
+                self.remote.cmd_parkLouvers.salinfo.identity = "EAS"
+                await self.remote.cmd_setLouvers.set_start(position=desired_position, timeout=STD_TIMEOUT)
+
             desired_unpark = [False] * mtdomecom.LCS_NUM_LOUVERS
             desired_unpark[11] = True
+
+            with pytest.raises(salobj.AckError):
+                self.remote.cmd_parkLouvers.salinfo.identity = "EAS"
+                await self.remote.cmd_unparkLouvers.set_start(unpark=desired_unpark, timeout=STD_TIMEOUT)
+
+            self.remote.cmd_parkLouvers.salinfo.identity = "MTDome"
             await self.remote.cmd_unparkLouvers.set_start(unpark=desired_unpark, timeout=STD_TIMEOUT)
 
             await self.csc.mtdome_com.status_lcs()

@@ -385,11 +385,27 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         park : `bool`, optional
             Park the louvers after the motion completes or not? Defaults to
             False.
+
+        Raises
+        ------
+        salobj.ExpectedError
+            In case disabled louvers are commanded, in case EAS tries to park
+            louvers or in case all commanded positions equal -1.0.
         """
         position = [float(pos) for pos in data.position]
-        self.log.debug(f"do_setLouvers: {position=!s}, {park=}")
+        self.log.debug(f"do_setLouvers: {position=!s}, {park=}, private_identity={data.private_identity}")
         self.assert_enabled()
         assert self.mtdome_com is not None
+
+        # Prevent the EAS CSC from parking louvers or commanding parked
+        # louvers.
+        if data.private_identity == "EAS":
+            if park:
+                raise salobj.ExpectedError("EAS is not allowed to park louvers.")
+
+            for i, pos in enumerate(position.copy()):
+                if self.mtdome_com.louvers_parked[i]:
+                    position[i] = -1.0
 
         disabled_louvers: list[Louver] = []
         for i, pos in enumerate(position):
@@ -399,6 +415,11 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         if len(disabled_louvers) > 0:
             raise salobj.ExpectedError(
                 f"The following louvers are not enabled and should not be commanded: {disabled_louvers}"
+            )
+
+        if all(math.isclose(item, -1.0) for item in position):
+            raise salobj.ExpectedError(
+                "All commanded positions are -1.0 so ignoring this setLouvers command."
             )
 
         await self.call_method(method=self.mtdome_com.set_louvers, position=position, park=park)
@@ -423,10 +444,20 @@ class MTDomeCsc(salobj.ConfigurableCsc):
         ----------
         data : `salobj.BaseMsgType`
             Contains the data as defined in the SAL XML file.
+
+        Raises
+        ------
+        salobj.ExpectedError
+            In case EAS tries to unpark louvers.
         """
         self.log.debug(f"do_unparkLouvers: unpark={data.unpark!s}")
         self.assert_enabled()
         assert self.mtdome_com is not None
+
+        # Prevent the EAS CSC from un parking louvers.
+        if data.private_identity == "EAS":
+            raise salobj.ExpectedError("EAS is not allowed to unpark louvers.")
+
         await self.call_method(method=self.mtdome_com.unpark_louvers, unpark=data.unpark)
 
     async def do_openShutter(self, data: salobj.BaseMsgType) -> None:
