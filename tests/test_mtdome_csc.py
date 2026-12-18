@@ -34,6 +34,7 @@ import yaml
 
 from lsst.ts import mtdome, mtdomecom, salobj, tcpip, utils
 from lsst.ts.xml import sal_enums
+from lsst.ts.xml.component_info import ComponentInfo
 from lsst.ts.xml.enums.MTDome import (
     Brake,
     EnabledState,
@@ -50,6 +51,9 @@ STD_TIMEOUT = 10  # standard command and event timeout (sec)
 SHORT_TIMEOUT = 1  # short command and event timeout (sec)
 
 CONFIG_DIR = pathlib.Path(__file__).parent / "data" / "config"
+
+# TODO SSW-3357 Remove backward compatibility.
+ci = ComponentInfo(name="MTDome", topic_subname="")
 
 
 class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
@@ -93,43 +97,52 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             config_dir=CONFIG_DIR,
             simulation_mode=mtdomecom.ValidSimulationMode.SIMULATION_WITH_MOCK_CONTROLLER,
         ):
-            await self.check_standard_state_transitions(
-                enabled_commands=(
-                    mtdomecom.CommandName.MOVE_AZ,
-                    mtdomecom.CommandName.MOVE_EL,
-                    mtdomecom.CommandName.STOP_AZ,
-                    mtdomecom.CommandName.STOP_EL,
-                    "stop",
-                    mtdomecom.CommandName.CRAWL_AZ,
-                    mtdomecom.CommandName.CRAWL_EL,
-                    mtdomecom.CommandName.SET_LOUVERS,
-                    mtdomecom.CommandName.CLOSE_LOUVERS,
-                    mtdomecom.CommandName.STOP_LOUVERS,
-                    mtdomecom.CommandName.OPEN_SHUTTER,
-                    mtdomecom.CommandName.CLOSE_SHUTTER,
-                    mtdomecom.CommandName.STOP_SHUTTER,
-                    mtdomecom.CommandName.SET_PHOTOCELL_SHUTTER,
-                    mtdomecom.CommandName.PARK,
-                    "goStationary",
-                    mtdomecom.CommandName.GO_STATIONARY_AZ,
-                    mtdomecom.CommandName.GO_STATIONARY_EL,
-                    mtdomecom.CommandName.GO_STATIONARY_LOUVERS,
-                    mtdomecom.CommandName.GO_STATIONARY_SHUTTER,
-                    mtdomecom.CommandName.SET_TEMPERATURE,
-                    mtdomecom.CommandName.FANS,
-                    mtdomecom.CommandName.INFLATE,
-                    mtdomecom.CommandName.EXIT_FAULT,
-                    mtdomecom.CommandName.HOME,
-                    mtdomecom.CommandName.SET_ZERO_AZ,
-                    mtdomecom.CommandName.CALIBRATE_EL,
-                    mtdomecom.CommandName.RESET_DRIVES_AZ,
-                    mtdomecom.CommandName.RESET_DRIVES_EL,
-                    mtdomecom.CommandName.RESET_DRIVES_LOUVERS,
-                    mtdomecom.CommandName.RESET_DRIVES_SHUTTER,
-                    "setOperationalMode",
-                    mtdomecom.CommandName.SET_POWER_MANAGEMENT_MODE,
-                ),
+            enabled_commands = (
+                mtdomecom.CommandName.MOVE_AZ,
+                mtdomecom.CommandName.MOVE_EL,
+                mtdomecom.CommandName.STOP_AZ,
+                mtdomecom.CommandName.STOP_EL,
+                "stop",
+                mtdomecom.CommandName.CRAWL_AZ,
+                mtdomecom.CommandName.CRAWL_EL,
+                mtdomecom.CommandName.SET_LOUVERS,
+                mtdomecom.CommandName.CLOSE_LOUVERS,
+                mtdomecom.CommandName.STOP_LOUVERS,
+                mtdomecom.CommandName.OPEN_SHUTTER,
+                mtdomecom.CommandName.CLOSE_SHUTTER,
+                mtdomecom.CommandName.STOP_SHUTTER,
+                mtdomecom.CommandName.SET_PHOTOCELL_SHUTTER,
+                mtdomecom.CommandName.PARK,
+                "goStationary",
+                mtdomecom.CommandName.GO_STATIONARY_AZ,
+                mtdomecom.CommandName.GO_STATIONARY_EL,
+                mtdomecom.CommandName.GO_STATIONARY_LOUVERS,
+                mtdomecom.CommandName.GO_STATIONARY_SHUTTER,
+                mtdomecom.CommandName.SET_TEMPERATURE,
+                mtdomecom.CommandName.FANS,
+                mtdomecom.CommandName.INFLATE,
+                mtdomecom.CommandName.EXIT_FAULT,
+                mtdomecom.CommandName.HOME,
+                mtdomecom.CommandName.SET_ZERO_AZ,
+                mtdomecom.CommandName.CALIBRATE_EL,
+                mtdomecom.CommandName.RESET_DRIVES_AZ,
+                mtdomecom.CommandName.RESET_DRIVES_EL,
+                mtdomecom.CommandName.RESET_DRIVES_LOUVERS,
+                mtdomecom.CommandName.RESET_DRIVES_SHUTTER,
+                "setOperationalMode",
+                mtdomecom.CommandName.SET_POWER_MANAGEMENT_MODE,
             )
+
+            # TODO SSW-3357 Remove backward compatibility and add these two
+            #  values to the tuple above.
+            if "cmd_parkLouvers" in ci.topics:
+                enabled_commands = (  # type: ignore
+                    *enabled_commands,
+                    mtdomecom.CommandName.PARK_LOUVERS,
+                    mtdomecom.CommandName.UNPARK_LOUVERS,
+                )
+
+            await self.check_standard_state_transitions(enabled_commands=enabled_commands)
 
     async def test_version(self) -> None:
         async with self.make_csc(
@@ -147,7 +160,7 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
         # Deliberately left empty.
         pass
 
-    async def set_csc_to_enabled(self) -> None:
+    async def set_csc_to_enabled(self, set_mock_determine_time: bool = True) -> None:
         await salobj.set_summary_state(remote=self.remote, state=salobj.State.ENABLED)
         await self.assert_next_sample(topic=self.remote.evt_azEnabled, state=EnabledState.ENABLED)
         await self.assert_next_sample(topic=self.remote.evt_elEnabled, state=EnabledState.ENABLED)
@@ -159,7 +172,9 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
             evt = getattr(self.remote, f"evt_{evt_name}")
             await self.assert_next_sample(topic=evt)
 
-        self.csc.mtdome_com.mock_ctrl.determine_current_tai = self.determine_current_tai
+        if set_mock_determine_time:
+            self.csc.mtdome_com.mock_ctrl.determine_current_tai = self.determine_current_tai
+
         sub_system_ids = (
             SubSystemId.AMCS
             | SubSystemId.LWSCS
@@ -1985,3 +2000,68 @@ class CscTestCase(salobj.BaseCscTestCase, unittest.IsolatedAsyncioTestCase):
 
     async def test_bin_script(self) -> None:
         await self.check_bin_script(name="MTDome", index=None, exe_name="run_mtdome")
+
+    async def test_do_park_unpark_louvers(self) -> None:
+        # TODO SSW-3357 Remove backward compatibility.
+        if "cmd_parkLouvers" not in ci.topics:
+            return
+
+        louver_id = 11
+        target_position = 1
+
+        async with self.make_csc(
+            initial_state=salobj.State.STANDBY,
+            config_dir=CONFIG_DIR,
+            simulation_mode=mtdomecom.ValidSimulationMode.SIMULATION_WITH_MOCK_CONTROLLER,
+        ):
+            await self.set_csc_to_enabled(set_mock_determine_time=False)
+
+            await self.csc.mtdome_com.status_lcs()
+            lcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.LCS.value]
+            assert lcs_status["status"]["status"][louver_id] == mtdomecom.InternalMotionState.STATIONARY.name
+
+            desired_position = [-1.0] * mtdomecom.LCS_NUM_LOUVERS
+            desired_position[louver_id] = target_position
+            await self.remote.cmd_parkLouvers.set_start(position=desired_position, timeout=STD_TIMEOUT)
+            await self.assert_command_replied(cmd=mtdomecom.CommandName.SET_LOUVERS)
+
+            num_status_requests = 0
+            while lcs_status["status"]["status"][louver_id] != MotionState.MOTOR_POWER_OFF.name:
+                num_status_requests += 1
+
+                # Much less than 50 steps are needed to reach the
+                # MOTOR_POWER_OFF state so abort if many more iterations are
+                # needed.
+                if num_status_requests > 50:
+                    self.fail("Louver motion stuck in a loop. Aborting.")
+
+                await self.csc.mtdome_com.status_lcs()
+                lcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.LCS.value]
+
+            await self.csc.mtdome_com.status_lcs()
+            lcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.LCS.value]
+            assert lcs_status["status"]["status"][louver_id] == MotionState.PARKED.name
+
+            # Make sure that EAS cannot park louvers.
+            with pytest.raises(salobj.AckError):
+                self.remote.cmd_parkLouvers.salinfo.identity = "EAS"
+                await self.remote.cmd_parkLouvers.set_start(position=desired_position, timeout=STD_TIMEOUT)
+
+            # Make sure that EAS cannot command parked louvers.
+            with pytest.raises(salobj.AckError):
+                self.remote.cmd_parkLouvers.salinfo.identity = "EAS"
+                await self.remote.cmd_setLouvers.set_start(position=desired_position, timeout=STD_TIMEOUT)
+
+            desired_unpark = [False] * mtdomecom.LCS_NUM_LOUVERS
+            desired_unpark[11] = True
+
+            with pytest.raises(salobj.AckError):
+                self.remote.cmd_parkLouvers.salinfo.identity = "EAS"
+                await self.remote.cmd_unparkLouvers.set_start(unpark=desired_unpark, timeout=STD_TIMEOUT)
+
+            self.remote.cmd_parkLouvers.salinfo.identity = "MTDome"
+            await self.remote.cmd_unparkLouvers.set_start(unpark=desired_unpark, timeout=STD_TIMEOUT)
+
+            await self.csc.mtdome_com.status_lcs()
+            lcs_status = self.csc.mtdome_com.lower_level_status[mtdomecom.LlcName.LCS.value]
+            assert lcs_status["status"]["status"][louver_id] == mtdomecom.InternalMotionState.STATIONARY.name
