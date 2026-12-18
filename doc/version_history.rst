@@ -8,6 +8,16 @@ Version History
 
 .. towncrier release notes start
 
+v2.8.0 (2026-12-18)
+===================
+
+New Features
+------------
+
+- Added support for parking and unparking the louvers. (`SSW-3314 <https://rubinobs.atlassian.net//browse/SSW-3314>`_)
+- Prevented the EAS CSC from commanding parked louvers and from parking and unparking louvers. (`SSW-3314 <https://rubinobs.atlassian.net//browse/SSW-3314>`_)
+
+
 v2.7.0 (2026-12-10)
 ===================
 
